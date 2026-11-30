@@ -1,0 +1,28 @@
+# secrets
+.env
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# audio artifacts & caches (keep source clips tracked deliberately)
+*.wav.cache
+pycrossfade_annotations/
+grid_cache/
+evals/results/*.wav
+evals/results/*.mp3
+
+# models downloaded at runtime
+*.pt
+*.onnx
+models/
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+node_modules/

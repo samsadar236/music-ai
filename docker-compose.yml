@@ -1,0 +1,12 @@
+# One-command run for reviewers (using their own keys via .env).
+# Fill in the Dockerfile + entrypoint as the app takes shape.
+services:
+  beat-agent:
+    build: .
+    env_file: .env
+    volumes:
+      - ./audio:/app/audio
+      - ./evals/results:/app/evals/results
+    ports:
+      - "8000:8000"
+    # command: python -m app   # TODO: app entrypoint

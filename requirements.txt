@@ -1,0 +1,29 @@
+# --- Part 1: beat alignment & sync ---
+# Beat This! (primary tracker) is installed from GitHub:
+#   pip install https://github.com/CPJKU/beat_this/archive/main.zip
+# madmom needs Cython installed FIRST (see README), from git for Python>=3.10:
+#   pip install git+https://github.com/CPJKU/madmom.git
+cython
+numpy
+scipy
+soundfile
+librosa
+mir_eval
+pyrubberband          # also needs the `rubberband` CLI on the system
+essentia              # optional: format-tolerant loading
+
+# --- Part 2: chat editing ---
+pydantic
+# one LLM client:
+anthropic
+# openai
+# google-generativeai
+
+# --- Part 3: transcription & web audio ---
+demucs
+basic-pitch
+# ADTLib               # drum transcription (optional)
+playwright            # offline Web Audio render; run: playwright install chromium
+
+# --- dev ---
+pytest
