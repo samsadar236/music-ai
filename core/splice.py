@@ -9,7 +9,9 @@ Click-free joins for the Part 2 apply engine.
   stretch the beat spacing across the join by up to 2 * snap_ms).
 * **Short equal-power crossfade** (default 8 ms, within the 5-10 ms the docs call for),
   centred on the join and built from audio "handles" on either side of the cut, so
-  the output length is exactly the sum of the pieces: nothing shifts later.
+  the output length is exactly the sum of the pieces: nothing shifts later. Where a cut
+  sits at a file edge there is no handle to cross-fade with (e.g. looping the whole clip),
+  so both sides dip to zero in place instead - still click-free, timeline still exact.
 * Sample rate, channel layout and dtype are untouched; bit depth is applied at write time.
 
 ``splice_pieces`` is pure (arrays in, arrays out) and LLM-free.
@@ -114,14 +116,15 @@ def splice_pieces(
         return SpliceResult(y[:0].copy(), [], [], 0)
 
     h = max(1, int(round(sr * fade_ms / 1000 / 2)))  # half-window in samples
+    W = int(sr * snap_ms / 1000)
     deltas: List[int] = []
     for j in range(len(merged) - 1):
         a, b = merged[j][1], merged[j + 1][0]
         shortest = min(merged[j][1] - merged[j][0], merged[j + 1][1] - merged[j + 1][0])
-        d = _joint_shift(y, a, b, sr, snap_ms, shortest // 4 - h) if snap else 0
-        # keep the cut points and their crossfade handles inside the file
-        d = int(np.clip(d, max(-a + h, -b + h), min(n - a - h, n - b - h)))
-        deltas.append(d)
+        # a joint snap needs audio handles on both sides of both cut points
+        roomy = snap and a + h + W <= n and b - h - W >= 0 and shortest // 4 - h > 0
+        d = _joint_shift(y, a, b, sr, snap_ms, shortest // 4 - h) if roomy else 0
+        deltas.append(int(d))
     eff = [list(m) for m in merged]
     for j, d in enumerate(deltas):
         eff[j][1] += d
@@ -136,18 +139,27 @@ def splice_pieces(
     for j in range(len(eff) - 1):
         p = pieces[j + 1].out_start  # join position in the output
         a_end, b_start = eff[j][1], eff[j + 1][0]
-        hh = min(h, a_end, n - a_end, b_start, n - b_start, lengths[j] // 2, lengths[j + 1] // 2)
+        hh = min(h, lengths[j] // 2, lengths[j + 1] // 2)
+        joins.append(p)
         if hh < 1:
-            joins.append(p)
             continue
         t = (np.arange(2 * hh) + 0.5) / (2 * hh)  # 0..1 across the window
-        w_out, w_in = np.cos(0.5 * np.pi * t), np.sin(0.5 * np.pi * t)
-        if y.ndim == 2:
-            w_out, w_in = w_out[:, None], w_in[:, None]
-        a_ext = y[a_end - hh : a_end + hh].astype(np.float64)
-        b_ext = y[b_start - hh : b_start + hh].astype(np.float64)
-        out[p - hh : p + hh] = a_ext * w_out + b_ext * w_in
-        joins.append(p)
+        if a_end + hh <= n and b_start - hh >= 0:
+            # true crossfade built from audio on both sides of both cuts (length-preserving)
+            w_out, w_in = np.cos(0.5 * np.pi * t), np.sin(0.5 * np.pi * t)
+            if y.ndim == 2:
+                w_out, w_in = w_out[:, None], w_in[:, None]
+            a_ext = y[a_end - hh : a_end + hh].astype(np.float64)
+            b_ext = y[b_start - hh : b_start + hh].astype(np.float64)
+            out[p - hh : p + hh] = a_ext * w_out + b_ext * w_in
+        else:
+            # a cut at a file edge (e.g. looping the whole clip) has no audio beyond it to
+            # cross-fade with: dip both sides to zero in place - still click-free, timeline untouched
+            ramp = np.sin(0.5 * np.pi * (np.arange(hh) + 0.5) / hh)
+            if y.ndim == 2:
+                ramp = ramp[:, None]
+            out[p - hh : p] *= ramp[::-1]
+            out[p : p + hh] *= ramp
     return SpliceResult(out.astype(y.dtype, copy=False), pieces, joins, 2 * h)
 
 

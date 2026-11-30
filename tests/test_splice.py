@@ -116,3 +116,22 @@ def test_gain_is_smooth_at_the_edges():
     assert g[10000] == pytest.approx(10 ** (-6 / 20), rel=1e-4)
     assert np.abs(np.diff(g)).max() < 0.01  # ramped, no step
     assert g[0] == 1 and g[-1] == 1
+
+
+def test_joining_a_file_edge_to_a_file_edge_is_click_free_and_exact_length():
+    """Regression: looping the WHOLE clip (end -> start) has no handles; it used to produce a wrong-length output."""
+    y = sine(220.0, dur=1.0 + 0.5 / 220.0, phase=0.9)  # ends half a cycle off where it started: a hard join would click
+    n = len(y)
+    res = splice_pieces(y, [(0, n), (0, n)], SR)
+    assert len(res.audio) == 2 * n and len(res.joins) == 1
+    hard_step = abs(float(y[0]) - float(y[-1]))
+    spl = max_step(res.audio, res.joins[0])
+    assert hard_step > 0.3  # a plain concatenation clicks
+    assert spl <= 2.0 * float(np.abs(np.diff(y)).max())
+
+
+def test_edge_cut_with_one_sided_handles_keeps_length():
+    y = sine(dur=0.5)
+    res = splice_pieces(y, [(0, 6000), (0, 6000)], SR)  # B starts at file start: no pre-handle
+    assert len(res.audio) == 12000
+    assert max_step(res.audio, res.joins[0]) <= 2.0 * float(np.abs(np.diff(y)).max())

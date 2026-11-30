@@ -125,3 +125,21 @@ def six_eight(bpm_dotted_quarter: float = 80.0, bars: int = 24, first_beat_s: fl
     """6/8 felt in two (dotted-quarter pulses, triplet sub-division)."""
     period = 60.0 / bpm_dotted_quarter
     return render(first_beat_s + period * np.arange(bars * 2), beats_per_bar=2, compound=True, **kw)
+
+
+def structured(bpm: float = 120.0, bars: int = 16, quiet_bars=(9, 12), first_beat_s: float = 0.4, sr: int = 44100, seed: int = 0, **kw):
+    """
+    A clip with a clear breakdown: bars in ``quiet_bars`` (1-based, inclusive) are a sparse, quiet
+    version of the groove (kick only at low level, no hats/snare). Returns (y, ref).
+    """
+    period = 60.0 / bpm
+    y, ref = constant_tempo(bpm, first_beat_s + bars * 4 * period + 0.2, first_beat_s=first_beat_s, sr=sr, seed=seed, **kw)
+    lo = int((first_beat_s + (quiet_bars[0] - 1) * 4 * period) * sr)
+    hi = int((first_beat_s + quiet_bars[1] * 4 * period) * sr)
+    seg = y[lo:hi].astype(np.float64)
+    # keep only the low band (the kick) and attenuate: a sparse, quiet breakdown
+    from scipy.signal import butter, sosfiltfilt
+
+    sos = butter(4, 150.0, btype="low", fs=sr, output="sos")
+    y[lo:hi] = (sosfiltfilt(sos, seg) * 0.25).astype(np.float32)
+    return y, ref
