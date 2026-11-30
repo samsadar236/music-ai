@@ -159,3 +159,56 @@ def structured(bpm: float = 120.0, bars: int = 16, quiet_bars=(9, 12), first_bea
     sos = butter(4, 150.0, btype="low", fs=sr, output="sos")
     y[lo:hi] = (sosfiltfilt(sos, seg) * 0.25).astype(np.float32)
     return y, ref
+
+
+def _saw_bass(sr: int, midi: int, dur: float) -> np.ndarray:
+    """A plucky filtered saw: a bass note with a known MIDI pitch."""
+    from scipy.signal import butter, sosfilt
+
+    f = 440.0 * 2 ** ((midi - 69) / 12)
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    saw = 2 * ((t * f) % 1.0) - 1
+    sos = butter(2, min(900.0, sr / 2 - 100), "low", fs=sr, output="sos")
+    env = np.minimum(1.0, t / 0.005) * np.exp(-t * 2.2) * np.minimum(1.0, (dur - t) / 0.03)
+    return sosfilt(sos, saw) * env
+
+
+def music(bpm: float = 110.0, bars: int = 4, first_beat_s: float = 0.4, sr: int = 44100, seed: int = 0, bass_line=(40, 43, 45, 43)):
+    """
+    Drums + bass with exact ground truth. Returns (y, truth) where truth =
+    {"drums": [(t, gm_pitch)], "bass": [(t, dur, midi)], "beats": [...], "downbeats": [...], "bpm", "bars"}.
+    Drums: kick on 1 and the 'and' of 2, snare on 2 and 4, hats on 8ths. Bass: two notes per bar.
+    """
+    rng = np.random.default_rng(seed)
+    period = 60.0 / bpm
+    n_beats = bars * 4
+    beats = first_beat_s + period * np.arange(n_beats)
+    y = np.zeros(int((beats[-1] + 2 * period + 0.5) * sr))
+    kick, snare, hat = _kick(sr), _snare(sr, rng), _hat(sr, rng)
+    drums = []
+    for b in range(n_beats):
+        pos = b % 4
+        t = beats[b]
+        if pos == 0:
+            _place(y, kick, t, sr, 1.0); drums.append((t, 36))
+        if pos == 1:
+            _place(y, snare, t, sr, 0.7); drums.append((t, 38))
+            tk = t + period * 0.5
+            _place(y, kick, tk, sr, 0.8); drums.append((tk, 36))
+        if pos == 3:
+            _place(y, snare, t, sr, 0.7); drums.append((t, 38))
+        for k in range(2):
+            th = t + period * k / 2
+            _place(y, hat, th, sr, 0.4 if k == 0 else 0.25); drums.append((th, 42))
+    bass = []
+    for bar in range(bars):
+        for j, off in enumerate((0, 2)):
+            midi = bass_line[(bar * 2 + j) % len(bass_line)]
+            t = beats[bar * 4 + off]
+            d = period * 1.8
+            _place(y, _saw_bass(sr, midi, d), t, sr, 0.7)
+            bass.append((t, d, midi))
+    y /= max(1e-9, np.abs(y).max()) / 0.85
+    drums.sort()
+    return y.astype(np.float32), dict(drums=drums, bass=bass, beats=beats, downbeats=beats[::4], bpm=bpm, bars=bars)

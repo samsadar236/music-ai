@@ -20,8 +20,11 @@ anthropic
 # google-generativeai
 
 # --- Part 3: transcription & web audio ---
-demucs
-basic-pitch
+demucs                # weights: dl.fbaipublicfiles.com
+# basic-pitch: installed by `make setup` with --no-deps (it pins an old TensorFlow/numpy); uses its bundled ONNX model
+onnxruntime
+pretty_midi
+soxr
 # ADTLib               # drum transcription (optional)
 playwright            # offline Web Audio render; run: playwright install chromium
 

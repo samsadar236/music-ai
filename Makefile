@@ -1,4 +1,4 @@
-.PHONY: help setup demo evals part1 clean
+.PHONY: help setup demo evals part1 part3 test clean
 
 help:
 	@echo "make setup   - install deps (incl. rubberband CLI note) and playwright"
@@ -9,6 +9,7 @@ help:
 setup:
 	pip install cython
 	pip install -r requirements.txt
+	pip install --no-deps basic-pitch
 	pip install https://github.com/CPJKU/beat_this/archive/main.zip
 	pip install git+https://github.com/CPJKU/madmom.git
 	playwright install chromium
@@ -22,6 +23,13 @@ evals:
 
 part1:
 	python -m core.part1 --audio audio/ --out out
+
+part3:
+	python -m core.part3 --demo --out out/part3
+
+test:
+	pytest -q
+	node --test tests/js/*.test.mjs
 
 clean:
 	rm -rf grid_cache pycrossfade_annotations evals/results/*.wav
