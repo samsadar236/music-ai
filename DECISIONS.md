@@ -58,3 +58,31 @@ was unclear, and what was chosen *not* to build. (Seeded for Part 1; extend as y
 ## Chose NOT to build (so far)
 - pyCrossfade-style ramped stretch + EQ crossfade — DJ-transition aesthetics, out of scope for a clean 60 s overlap.
 - Part 3 LLM code-generation of the synth page — replaced by Score-JSON injection into a fixed engine.
+
+
+---
+## Added while building Parts 1 & 2
+
+### Part 1
+- **Variable tempo = continuous piecewise-linear t(n).** Knots are chosen greedily in *beat-position* space (OMP-style, BIC-like stop), not by change-point tests on the interval series, which cannot resolve a slow ramp (caught by a unit test). Zero knots is the constant `(bpm, phase)` model, so one code path serves both. Measured: 6 min constant clip 8.2 ms max drift (7.7 ms constant phase offset, 0.05 ms detrended); noisy accelerando ~20 ms (input is 20 ms-quantised).
+- **Constant-vs-variable** uses BOTH robust CV (<0.03) and the p95 residual of a plain (non-rejecting) global fit (<35 ms). The residual test is what catches ramps.
+- **Bar length from downbeat activation**, not the mode of tracker downbeat gaps: pick the smallest bar length whose best-phase beats are within 90% of the best mean activation. Gap-mode read our 4/4 clip as 2/4. Gap-mode stays as a fallback for trackers with no activations. Limitation: a loop identical on every beat is genuinely ambiguous (Beat This! says 2/4 for our 8-bar kick-1-and-3 loop), so demo clips use `bar_accent`.
+- **Sub-frame beat peaks** (parabolic on logits) in `BeatThisTracker`: raw spread 6.5 -> 3.7 ms, grid wander 1.0 -> 0.1 ms.
+- **Drift is reported with its decomposition** (constant phase offset vs detrended). `max_drift_ms` keeps the schema meaning (max |grid - ref|). No 5 s trim in F-measure.
+- **Grid spans the detected beats only** (not extrapolated to the file edges). Pickup beats before the first downbeat are bar 0.
+- **6/8**: bar length 2/3/4 + triple sub-beat feel (onset energy at 1/3, 2/3 vs 1/2) -> 6/8, 9/8, 12/8; 6 beats/bar -> 6/8. `beats_per_bar(grid)` is derived from bars, never from the string.
+- **Sync engine**: Rubber Band crisp-6 (`-c 6`). Measured on 124<-128 BPM: default 3.4/6.9 ms, crisp-6 1.6/3.5 ms, R3 `--fine` a constant ~-15 ms. pyrubberband round-trips through a 16-bit temp WAV. The kick verifier always reports matched count and warns below 80% matched (otherwise a misaligned pair reads as a perfect 0 ms). Self-sync of a humanised clip shows ~3 ms median: that is source jitter, not sync error.
+- **Tooling**: madmom 0.16.1 imports fail on Python 3.13/numpy 2 (`MutableSequence`); baseline is written but unrun here. Beat This! installed from PyPI (`beat-this`); weights need `cloud.cp.jku.at`.
+
+### Part 2
+- **Beat numbers are the grid's 0-based global beat index**; bars 1-based; negatives count from the end; ranges inclusive (so `beats 16-32` is 17 beats; the echo says so and suggests `16-31`).
+- **`repeat.times` = total plays** by default; `count_mode: "extra"` for "N more times". "loop" is an alias.
+- **"cut X and repeat it twice" = extract X, play it twice** (keep_only + repeat); the reply states this reading and undo reverts.
+- **Ops are sequential** on the current track, grid re-derived after each; validation walks the progressively edited grid. Apply is atomic: an invalid later op blocks the whole EDL.
+- **EDL schema lives in `core/edl.py`**, not `schemas.py` (BeatGrid shape unchanged). Unknown/time-like fields (`start_s`, `seconds`...) -> `TIME_IN_EDL`.
+- **Splice**: joint zero-crossing snap (same shift on both sides of a cut) keeps every beat position exact; 8 ms equal-power crossfade from audio handles; at file edges (no handles) both sides dip to zero in place.
+- **"Boring part"**: lowest combined RMS + spectral-flux over consecutive interior bars (z-scored); confident only with >=0.75 std AND >=3 dB or >=25% activity drop vs the median bar (z-scoring alone makes a uniform track look like it has a boring part). Otherwise the agent asks. Applied edits state the heuristic; undo is available.
+- **LLM only interprets**: seconds from a user go through the `locate_seconds` tool run by code. Offline `rules` interpreter exists for headless runs and is labelled as not an LLM.
+- **Verification**: `--verify` re-tracks the edited audio and compares to the re-derived grid (beat F 0.985-1.0 in the demo sessions).
+- **Not built**: live-LLM evaluation (no key/network here), Part 3, full eval harness.
+- Known edge: a tracker beat on the very last sample (no audio) is dropped by any edit; the 8-bar demo clip shows 9 bars before and 7 after removing bar 3 for this reason.

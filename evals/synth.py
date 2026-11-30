@@ -43,6 +43,17 @@ def _snare(sr: int, rng, dur: float = 0.12) -> np.ndarray:
     return (rng.standard_normal(n) * 0.5 + np.sin(2 * np.pi * 190 * t) * 0.5) * np.exp(-t * 30)
 
 
+def _bass(sr: int, dur: float = 0.45, f: float = 55.0) -> np.ndarray:
+    t = np.arange(int(dur * sr)) / sr
+    return np.sin(2 * np.pi * f * t) * np.exp(-t * 5)
+
+
+def _crash(sr: int, rng, dur: float = 0.35) -> np.ndarray:
+    n = int(dur * sr)
+    x = np.diff(rng.standard_normal(n), prepend=0)
+    return x * np.exp(-np.arange(n) / sr * 9) * 0.6
+
+
 def _place(y: np.ndarray, hit: np.ndarray, t: float, sr: int, gain: float) -> None:
     i = int(round(t * sr))
     if i < 0 or i >= len(y):
@@ -60,6 +71,7 @@ def render(
     compound: bool = False,
     seed: int = 0,
     jitter_ms: float = 0.0,
+    bar_accent: bool = False,
 ) -> Tuple[np.ndarray, Reference]:
     """
     Render a drum pattern on the given exact beat times (beat 0 is a downbeat).
@@ -74,6 +86,7 @@ def render(
     n = int((beat_times[-1] + tail_s) * sr)
     y = np.zeros(n)
     kick, snare = _kick(sr), _snare(sr, rng)
+    bass, crash = _bass(sr), _crash(sr, rng)
     hat = _hat(sr, rng)
     kicks, downs = [], []
     mid = beats_per_bar // 2
@@ -82,6 +95,9 @@ def render(
         pos = i % beats_per_bar
         jit = rng.normal(0, jitter_ms / 1000) if jitter_ms else 0.0
         if pos == 0:
+            if bar_accent:
+                _place(y, bass, t + jit, sr, 0.9)
+                _place(y, crash, t + jit, sr, 0.5)
             _place(y, kick, t + jit, sr, 1.0)
             kicks.append(t)
             downs.append(t)

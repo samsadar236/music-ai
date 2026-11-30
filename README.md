@@ -33,13 +33,18 @@ make demo                # or: docker compose up
 
 | Area | State |
 |------|-------|
-| Part 1 — beat grid | 🚧 scaffolding |
-| Part 1 — click audition | ⬜ not started |
-| Part 1 — two-track sync | ⬜ not started |
-| Part 1 — accuracy report (mir_eval) | ⬜ not started |
-| Part 2 — chat editing | ⬜ not started |
+| Part 1 — beat grid (io, Beat This!, refiner, cache) | ✅ done on synthetic clips: 6-min constant clip drift 8.2 ms max (7.7 ms of it constant phase offset; detrended 0.05 ms), 11.6 s analysis on CPU. ⚠️ Not measured on real music (no test pack). |
+| Part 1 — trackers: madmom / librosa baselines | 🟡 partial: librosa runs; madmom code written but **not runnable** here (madmom 0.16.1 fails to import on Python 3.13) |
+| Part 1 — click audition | ✅ done (unit-tested; not yet listened to by a human) |
+| Part 1 — two-track sync | ✅ done on synthetic clips: median 1.6 ms / max 3.5 ms kick offset (constant) and ≤5/≤15 ms with a variable-tempo slave. ⚠️ Synthetic only. |
+| Part 1 — accuracy report (mir_eval) | ✅ done (`python -m core.part1 --demo`); real-audio numbers missing |
+| Part 2 — EDL, validator, apply, splice, echo, history | ✅ done, 115 unit tests |
+| Part 2 — LLM interpreter (`agent/llm_tools.py`) | 🟡 partial: implemented and tested against a **scripted stub client only**; never run against the live API (no key / no network here) |
+| Part 2 — offline rules interpreter, headless sessions | ✅ `python -m agent.cli --sessions evals/sessions/part2_sessions.json`; 20/20 expectations pass (all expectations hold after fixing my own wrong one) |
+| Run Part 1 | `python -m core.part1 --demo --out out` (or `--audio file`) |
+| Run Part 2 | `python -m agent.cli --sessions evals/sessions/part2_sessions.json --llm rules` |
 | Part 3 — Web Audio recreation | ⬜ not started |
-| Evals harness | ⬜ not started |
+| Evals harness (full) | ⬜ not started |
 
 _Update this table honestly as things land. A partial build with an honest README beats a polished one that overclaims._
 
