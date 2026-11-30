@@ -46,7 +46,7 @@ _Update this table honestly as things land. A partial build with an honest READM
 ## Docs
 
 - [`docs/part1-beat-alignment-and-sync.md`](docs/part1-beat-alignment-and-sync.md) — full Part 1 architecture & mechanisms
-- `docs/part2-chat-editing.md` — _to come_
-- `docs/part3-web-audio.md` — _to come_
+- [`docs/part2-chat-editing.md`](docs/part2-chat-editing.md) — full Part 2 architecture (EDL, apply engine, agent)
+- [`docs/part3-web-audio.md`](docs/part3-web-audio.md) — full Part 3 architecture (transcription → score → synth → offline render)
 
 See also [`DECISIONS.md`](DECISIONS.md) and [`AI_USAGE.md`](AI_USAGE.md).
