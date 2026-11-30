@@ -168,3 +168,37 @@ def test_evaluate_reports_drift_against_truth():
     assert row.beat_f_measure == pytest.approx(1.0)
     assert row.downbeat_f_measure == pytest.approx(1.0)
     assert row.max_drift_ms == pytest.approx(4.0, abs=0.2)
+
+
+def test_bar_length_from_downbeat_activation_beats_gap_mode():
+    """Regression: a loud mid-bar kick tagged as a downbeat ~half the time made the gap-mode vote say 2/4."""
+    from core.tracker import Activations
+
+    n = 400
+    truth = 0.4 + 0.5 * np.arange(n)
+    act = np.zeros(n)
+    act[0::4] = 0.995  # true downbeats
+    act[2::4] = 0.54  # mid-bar kick: middling activation
+    fps = 50.0
+    frames = np.zeros(int((truth[-1] + 1) * fps))
+    d_act = frames.copy()
+    for t, a in zip(truth, act):
+        d_act[int(round(t * fps))] = a
+    acts = Activations(fps=fps, beat=np.where(d_act >= 0, 0.9, 0), downbeat=d_act)
+    # tracker downbeats: every true downbeat plus every other mid-bar beat (so gaps are mostly 2)
+    raw_downs = np.sort(np.concatenate([truth[0::4], truth[2::8]]))
+    g = G.build_grid(truth, raw_downs, acts, SR, 16, duration_s=float(truth[-1] + 1))
+    assert g.time_signature == "4/4"
+    assert G.beats_per_bar(g) == 4
+    assert [b.beat for b in g.beats if b.is_downbeat][:3] == [0, 4, 8]
+
+
+def test_drift_stats_splits_phase_offset_from_drift():
+    from core.evaluate import drift_stats
+
+    ref = 0.5 * np.arange(100)
+    est = ref + 0.008 + np.linspace(0, 0.001, 100)  # constant +8 ms plus 1 ms of slow drift
+    d = drift_stats(est, ref)
+    assert d["max_ms"] == pytest.approx(9.0, abs=0.05)
+    assert d["phase_offset_ms"] == pytest.approx(8.5, abs=0.1)
+    assert d["detrended_max_ms"] < 0.6

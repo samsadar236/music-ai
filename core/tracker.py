@@ -59,14 +59,35 @@ class BeatTracker:
         raise NotImplementedError
 
 
+def _refine_subframe(beats: np.ndarray, downs: np.ndarray, logits: np.ndarray, fps: float):
+    """
+    Move each picked beat from its 20 ms frame to the parabolic peak of the beat
+    logits around it (sub-frame time). Downbeats follow their nearest beat.
+    """
+    out = beats.copy()
+    for i, t in enumerate(beats):
+        k0 = int(round(t * fps))
+        lo, hi = max(1, k0 - 1), min(len(logits) - 2, k0 + 1)
+        if hi < lo:
+            continue
+        k = lo + int(np.argmax(logits[lo : hi + 1]))
+        a, b, c = logits[k - 1], logits[k], logits[k + 1]
+        den = a - 2 * b + c
+        delta = 0.0 if den >= -1e-9 else float(np.clip(0.5 * (a - c) / den, -0.5, 0.5))
+        out[i] = (k + delta) / fps
+    new_downs = np.array([out[int(np.argmin(np.abs(beats - d)))] for d in downs]) if len(downs) else downs
+    return out, np.unique(new_downs)
+
+
 class BeatThisTracker(BeatTracker):
     """Beat This! (Foscarin et al., ISMIR 2024). Transformer, 50 fps, beats + downbeats."""
 
     name = "beat_this"
 
-    def __init__(self, checkpoint: str = "final0", device: str = "cpu"):
+    def __init__(self, checkpoint: str = "final0", device: str = "cpu", subframe: bool = True):
         self.checkpoint = checkpoint
         self.device = device
+        self.subframe = subframe  # parabolic peak interpolation (beats are otherwise on a 20 ms grid)
         self._frames = None
         self._post = None
 
@@ -96,6 +117,8 @@ class BeatThisTracker(BeatTracker):
 
         beat_logits, down_logits = self._frames(np.asarray(y, dtype=np.float32), sr)
         beats, downs = self._post(beat_logits, down_logits)
+        if self.subframe and len(beats):
+            beats, downs = _refine_subframe(np.asarray(beats, float), np.asarray(downs, float), beat_logits.cpu().numpy(), 50.0)
         act = Activations(
             fps=50.0,
             beat=torch.sigmoid(beat_logits).cpu().numpy(),

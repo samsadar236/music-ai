@@ -220,22 +220,58 @@ def _mode(values: Sequence[int]) -> Optional[int]:
     return int(vals[np.argmax(counts)])
 
 
+BAR_CANDIDATES = range(2, 13)
+ACT_KEEP = 0.9  # a smaller bar length is accepted if its mean activation is within 10 % of the best
+
+
+def _vote_by_activation(act: np.ndarray) -> Optional[Tuple[int, int]]:
+    """
+    Pick (beats_per_bar, phase) from per-beat downbeat activation: the SMALLEST bar
+    length whose best-phase beats are still (almost) as strongly activated as the
+    best of any length. A loud mid-bar kick that the tracker sometimes tags as a
+    downbeat has a middling activation, so bar length 2 loses to 4 (whereas simply
+    taking the mode of the tracker's downbeat gaps picked 2 on our synthetic 4/4).
+    """
+    best = {}
+    for B in BAR_CANDIDATES:
+        if 2 * B > len(act):
+            continue
+        means = np.array([act[p::B].mean() for p in range(B)])
+        p = int(np.argmax(means))
+        best[B] = (float(means[p]), p)
+    if not best:
+        return None
+    top = max(m for m, _ in best.values())
+    if top < 0.2:  # no usable downbeat signal
+        return None
+    for B in sorted(best):
+        if best[B][0] >= ACT_KEEP * top:
+            return B, best[B][1]
+    return None
+
+
 def estimate_downbeat_indices(
-    t_regen: np.ndarray, downbeat_times: Sequence[float]
+    t_regen: np.ndarray, downbeat_times: Sequence[float], down_act: Optional[np.ndarray] = None
 ) -> Tuple[int, int, List[int]]:
     """
-    Map tracker downbeats onto regenerated beats and vote for (beats_per_bar, phase).
-    Returns (beats_per_bar, phase, mapped_indices).
+    Decide (beats_per_bar, phase) for the regenerated beats.
+
+    With model downbeat activations (``down_act``, one value per regenerated beat) the
+    bar length comes from :func:`_vote_by_activation`. Otherwise (madmom/librosa
+    baselines, no activations) tracker downbeats are mapped onto beats and the mode of
+    their gaps / phases wins. Returns (beats_per_bar, phase, mapped_indices).
     """
-    if len(downbeat_times) == 0:
-        return 4, 0, []
-    ibi = float(np.median(np.diff(t_regen)))
+    ibi = float(np.median(np.diff(t_regen))) if len(t_regen) > 1 else 1.0
     idx = []
     for d in np.asarray(downbeat_times, float):
         j = int(np.argmin(np.abs(t_regen - d)))
         if abs(t_regen[j] - d) <= 0.5 * ibi:
             idx.append(j)
     idx = sorted(set(idx))
+    if down_act is not None and np.all(np.isfinite(down_act)):
+        voted = _vote_by_activation(np.asarray(down_act, float))
+        if voted is not None:
+            return voted[0], voted[1], idx
     if len(idx) < 2:
         return 4, (idx[0] % 4 if idx else 0), idx
     gaps = np.diff(idx)
@@ -357,7 +393,10 @@ def build_grid(
     the sub-beat feel.
     """
     n, t_regen, rep = fit_beat_model(beat_times)
-    bpb, phase, _ = estimate_downbeat_indices(t_regen, downbeat_times)
+    down_act = None
+    if activations is not None and getattr(activations, "downbeat", None) is not None:
+        down_act = activations.at(t_regen, "downbeat")
+    bpb, phase, _ = estimate_downbeat_indices(t_regen, downbeat_times, down_act)
     is_down = [(i % bpb) == phase for i in range(len(t_regen))]
     feel = subdivision_feel(y_analysis, analysis_sr, t_regen) if y_analysis is not None else None
     conf = activations.at(t_regen, "beat") if activations is not None else None

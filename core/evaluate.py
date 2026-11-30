@@ -32,22 +32,49 @@ def _f(ref: np.ndarray, est: np.ndarray) -> float:
 
 
 def drift_stats(est_beats: Sequence[float], ref_beats: Sequence[float]) -> Dict[str, float]:
-    """Signed nearest-beat offsets of ``est`` vs ``ref`` within the 70 ms matching window."""
+    """
+    Nearest-beat offsets of ``est`` vs ``ref`` within the 70 ms matching window.
+    ``max_ms`` is the schema's drift (max |offset|); ``phase_offset_ms`` (median signed
+    offset) and ``detrended_max_ms`` (max |offset - median|) split out the constant part.
+    """
     est = np.sort(np.asarray(est_beats, float))
     ref = np.sort(np.asarray(ref_beats, float))
+    nan = dict(max_ms=float("nan"), mean_ms=float("nan"), matched_fraction=0.0, phase_offset_ms=float("nan"), detrended_max_ms=float("nan"))
     if len(est) == 0 or len(ref) == 0:
-        return dict(max_ms=float("nan"), mean_ms=float("nan"), matched_fraction=0.0)
+        return nan
     j = np.clip(np.searchsorted(est, ref), 1, len(est) - 1)
     left, right = est[j - 1], est[j]
     nearest = np.where(np.abs(ref - left) <= np.abs(ref - right), left, right)
     off = nearest - ref
     ok = np.abs(off) <= F_TOLERANCE_S
     if not ok.any():
-        return dict(max_ms=float("nan"), mean_ms=float("nan"), matched_fraction=0.0)
+        return nan
+    o = off[ok] * 1000
     return dict(
-        max_ms=float(np.abs(off[ok]).max() * 1000),
-        mean_ms=float(off[ok].mean() * 1000),
+        max_ms=float(np.abs(o).max()),  # the schema's max_drift_ms: max |grid_beat - ref_beat|
+        mean_ms=float(o.mean()),
         matched_fraction=float(ok.mean()),
+        # decomposition: a constant phase offset (tracker/annotation convention) is not drift
+        phase_offset_ms=float(np.median(o)),
+        detrended_max_ms=float(np.abs(o - np.median(o)).max()),
+    )
+
+
+def evaluate_times(
+    est_beats: Sequence[float],
+    est_downbeats: Sequence[float],
+    ref_beats: Sequence[float],
+    ref_downbeats: Sequence[float],
+    clip_id: str = "",
+    analysis_time_s: float = 0.0,
+) -> GridEvalRow:
+    """Score any beat/downbeat lists (raw tracker output or a grid) against a reference."""
+    return GridEvalRow(
+        clip_id=clip_id,
+        beat_f_measure=round(_f(np.asarray(ref_beats), np.asarray(est_beats)), 4),
+        downbeat_f_measure=round(_f(np.asarray(ref_downbeats), np.asarray(est_downbeats)), 4),
+        max_drift_ms=round(drift_stats(est_beats, ref_beats)["max_ms"], 3),
+        analysis_time_s=round(float(analysis_time_s), 3),
     )
 
 
@@ -58,14 +85,7 @@ def evaluate_grid(
     clip_id: str = "",
     analysis_time_s: float = 0.0,
 ) -> GridEvalRow:
-    est_b, est_d = beat_times(grid), downbeat_times(grid)
-    return GridEvalRow(
-        clip_id=clip_id,
-        beat_f_measure=round(_f(np.asarray(ref_beats), est_b), 4),
-        downbeat_f_measure=round(_f(np.asarray(ref_downbeats), est_d), 4),
-        max_drift_ms=round(drift_stats(est_b, ref_beats)["max_ms"], 3),
-        analysis_time_s=round(float(analysis_time_s), 3),
-    )
+    return evaluate_times(beat_times(grid), downbeat_times(grid), ref_beats, ref_downbeats, clip_id, analysis_time_s)
 
 
 def format_row(row: GridEvalRow) -> str:
@@ -73,3 +93,28 @@ def format_row(row: GridEvalRow) -> str:
         f"{row.clip_id or '-':<24} beatF={row.beat_f_measure:.3f}  downbeatF={row.downbeat_f_measure:.3f}  "
         f"drift={row.max_drift_ms:.2f}ms  analysis={row.analysis_time_s:.1f}s"
     )
+
+
+def load_reference(path):
+    """
+    Load ground-truth annotations. Accepts ``*.json`` (``{"beats": [...], "downbeats": [...]}``)
+    or ``*.beats`` / ``*.txt`` (one beat per line: ``time [position_in_bar]``; position 1 = downbeat).
+    Returns ``(beats, downbeats)`` as float arrays.
+    """
+    import json
+    from pathlib import Path
+
+    p = Path(path)
+    if p.suffix.lower() == ".json":
+        d = json.loads(p.read_text())
+        return np.asarray(d["beats"], float), np.asarray(d.get("downbeats", []), float)
+    beats, downs = [], []
+    for line in p.read_text().splitlines():
+        parts = line.replace(",", " ").split()
+        if not parts:
+            continue
+        t = float(parts[0])
+        beats.append(t)
+        if len(parts) > 1 and float(parts[1]) == 1.0:
+            downs.append(t)
+    return np.asarray(beats, float), np.asarray(downs, float)
