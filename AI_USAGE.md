@@ -26,3 +26,11 @@ All of these were in code the AI (Claude) wrote in this build; how each was caug
 > Keep these concrete and specific — "it hallucinated an API" is weaker than
 > "it used `librosa.beat.beat_track` returning frames where the code assumed
 > seconds; caught when click audition landed a bar early."
+
+## Part 3 - mistakes found by measuring
+8. **The master limiter delayed every hit by ~6 ms.** The AI put a `DynamicsCompressorNode` on the master bus as a "safety limiter". The offline render showed a constant +5.6 ms lag on kick, snare AND hat against the original; a constant offset across classes pointed at the engine, and Web Audio's compressor has a fixed ~6 ms lookahead. Replaced with a zero-latency soft clipper; offset now < 1 ms, with a regression test.
+9. **Hats and claps were inaudible.** Voice levels were guessed (hat -14 dBFS vs snare -1.7). Caught only after rendering each voice alone and measuring; rebalanced and asserted.
+10. **Drum detector reported 80 hits for 48 real ones.** An absolute strength floor let cross-band leakage through. Looking at the strength distribution of true vs false hits (>= 0.92 vs <= 0.31) gave a relative-to-band rule. Caveat recorded: the threshold was chosen on the same synthetic clip.
+11. **An unfair timing comparison and a vacuous stat.** Rendered full mix (with bass) was compared against the drum stem, and hat timing covered only 8/32 matched hits. Caught by checking matched counts; fixed by rendering the drums track alone and asserting >= 70% matched.
+12. **Over-strict repeatability assertions.** Tests demanded bit-identical renders and loops; Chromium differs at float rounding and in oscillator phase per render quantum. Measured both before loosening, and asserted what matters (same onsets, same energy, no click at the seam).
+13. A tautological assertion in the player test (a set compared with itself) was removed once noticed, rather than left inflating the pass count.

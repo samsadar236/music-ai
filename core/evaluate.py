@@ -118,3 +118,59 @@ def load_reference(path):
         if len(parts) > 1 and float(parts[1]) == 1.0:
             downs.append(t)
     return np.asarray(beats, float), np.asarray(downs, float)
+
+
+# ---------------------------------------------------------------- Part 3 metrics
+NOTE_ONSET_TOL_S = 0.05
+
+
+def note_f_measure(ref, est, onset_tol: float = NOTE_ONSET_TOL_S) -> Dict[str, float]:
+    """
+    Onset-only note F-measure (mir_eval, +-``onset_tol`` s, pitch within 50 cents; offsets ignored).
+    ``ref`` / ``est`` are lists of (start_s, pitch) or (start_s, dur_s, pitch[, vel]).
+    """
+    import mir_eval
+
+    def prep(notes):
+        if not len(notes):
+            return np.zeros((0, 2)), np.zeros(0)
+        on = np.array([n[0] for n in notes], float)
+        p = np.array([n[-1] if len(n) == 2 else n[2] for n in notes], float)
+        order = np.argsort(on)
+        on, p = on[order], p[order]
+        return np.stack([on, on + 0.05], 1), mir_eval.util.midi_to_hz(p)
+
+    ri, rp = prep(ref)
+    ei, ep = prep(est)
+    if len(ri) == 0 or len(ei) == 0:
+        return dict(precision=0.0, recall=0.0, f_measure=0.0, n_ref=len(ri), n_est=len(ei))
+    p, r, f, _ = mir_eval.transcription.precision_recall_f1_overlap(ri, rp, ei, ep, onset_tolerance=onset_tol, pitch_tolerance=50.0, offset_ratio=None)
+    return dict(precision=round(float(p), 4), recall=round(float(r), 4), f_measure=round(float(f), 4), n_ref=len(ri), n_est=len(ei))
+
+
+def onset_timing(orig: np.ndarray, rendered: np.ndarray, sr: int, orig_origin_s: float = 0.0, tol_s: float = 0.03) -> Dict[str, Dict[str, float]]:
+    """
+    Per drum class: how closely do the RENDERED recreation's onsets land on the ORIGINAL's?
+    Both are measured with the same band-onset detector (so detector bias cancels). The
+    original's timeline is shifted by ``orig_origin_s`` (score time 0 = bar 1).
+    """
+    from .transcribe import BANDS, band_onsets
+
+    out: Dict[str, Dict[str, float]] = {}
+    for name in BANDS:
+        a = np.array([o[0] - orig_origin_s for o in band_onsets(orig, sr, name)])
+        b = np.array([o[0] for o in band_onsets(rendered, sr, name)])
+        a = a[a >= -0.02]
+        offs = []
+        for t in a:
+            if len(b) == 0:
+                break
+            j = int(np.argmin(np.abs(b - t)))
+            if abs(b[j] - t) <= tol_s:
+                offs.append((b[j] - t) * 1000)
+        if offs:
+            o = np.abs(offs)
+            out[name] = dict(median_ms=round(float(np.median(o)), 2), max_ms=round(float(o.max()), 2), signed_median_ms=round(float(np.median(offs)), 2), matched=len(offs), n_orig=len(a))
+        else:
+            out[name] = dict(median_ms=float("nan"), max_ms=float("nan"), signed_median_ms=float("nan"), matched=0, n_orig=len(a))
+    return out

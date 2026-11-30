@@ -43,7 +43,8 @@ make demo                # or: docker compose up
 | Part 2 — offline rules interpreter, headless sessions | ✅ `python -m agent.cli --sessions evals/sessions/part2_sessions.json`; 20/20 expectations pass (all expectations hold after fixing my own wrong one) |
 | Run Part 1 | `python -m core.part1 --demo --out out` (or `--audio file`) |
 | Run Part 2 | `python -m agent.cli --sessions evals/sessions/part2_sessions.json --llm rules` |
-| Part 3 — Web Audio recreation | ⬜ not started |
+| Part 3 — audio → Score → synth page → offline render | ✅ pipeline works end to end on a synthetic drums+bass clip (Demucs → band-split drum onsets + Basic Pitch → `score.json` → self-contained page → Playwright `OfflineAudioContext` render). Drum note F 1.0, bass F 0.89, rendered-vs-original onset offset ≤1 ms (median). ⚠️ One synthetic clip, thresholds tuned on it; 4 false 'lead' notes; not tried on real music or a dense mix (P4). Page has play/stop + per-track mixer; chat tweaks not built. |
+| Run Part 3 | `python -m core.part3 --demo --out out/p3` (or `--audio clip.wav [--ref-midi ref.mid] [--no-demucs]`) · tests: `pytest` and `node --test tests/js/*.test.mjs` |
 | Evals harness (full) | ⬜ not started |
 
 _Update this table honestly as things land. A partial build with an honest README beats a polished one that overclaims._
