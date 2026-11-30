@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synth recreation</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#14161a; --muted:#5d6470; --line:#d9dde3; --accent:#1d6fe8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14161a; --fg:#eef0f3; --muted:#a2a9b4; --line:#2c3038; --accent:#6aa3ff; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  p.meta { color: var(--muted); margin: 0 0 20px; }
+  button { font: inherit; padding: 10px 22px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.off { background: transparent; color: var(--accent); }
+  .tracks { margin-top: 24px; border-top: 1px solid var(--line); }
+  .row { display:flex; align-items:center; gap:12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .row span { flex: 0 0 110px; } .row small { color: var(--muted); flex: 0 0 90px; } .row input { flex: 1; }
+  #warn { color: #b3261e; margin-top: 16px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Synth recreation</h1>
+  <p class="meta" id="meta"></p>
+  <button id="play" aria-pressed="false">Play</button>
+  <div class="tracks" id="tracks"></div>
+  <div id="warn" role="status"></div>
+</main>
+<script type="application/json" id="score">/*SCORE*/</script>
+<script>/*ENGINE*/</script>
+<script>
+(function () {
+  var dec = BeatSynth.decodeScore(document.getElementById("score").textContent);
+  var warn = document.getElementById("warn");
+  if (!dec.ok) { warn.textContent = "Cannot play: " + dec.error; return; }
+  var score = dec.score;
+  if (dec.warnings.length) warn.textContent = dec.warnings.join("\n");
+  window.__score = score;
+  document.getElementById("meta").textContent =
+    score.tempo_bpm.toFixed(1) + " BPM, " + score.time_signature + ", " + score.bars + " bars, looping";
+  var ctx = null, player = null, btn = document.getElementById("play");
+  btn.addEventListener("click", function () {
+    if (player && player.isPlaying()) { player.stop(); btn.textContent = "Play"; btn.setAttribute("aria-pressed", "false"); return; }
+    if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); player = BeatSynth.createPlayer(ctx, score, { loop: true }); }
+    player.start(); btn.textContent = "Stop"; btn.setAttribute("aria-pressed", "true");
+  });
+  var tr = document.getElementById("tracks");
+  score.tracks.forEach(function (t) {
+    var row = document.createElement("div"); row.className = "row";
+    var name = document.createElement("span"); name.textContent = t.name;
+    var info = document.createElement("small"); info.textContent = t.notes.length + " notes";
+    var s = document.createElement("input"); s.type = "range"; s.min = 0; s.max = 1.5; s.step = 0.01; s.value = 1;
+    s.setAttribute("aria-label", t.name + " level");
+    s.addEventListener("input", function () { if (player) player.setTrackGain(t.name, +s.value); });
+    row.append(name, info, s); tr.appendChild(row);
+  });
+})();
+</script>
+</body>
+</html>
