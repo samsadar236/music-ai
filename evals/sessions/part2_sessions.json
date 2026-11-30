@@ -1,0 +1,64 @@
+{
+  "sessions": [
+    {
+      "id": "S1_cut_and_repeat",
+      "description": "The brief's example: 'cut beat 16-32 and repeat it twice', then undo and redo it.",
+      "clip": "demo:structured16",
+      "messages": [
+        {"say": "cut beat 16–32 and repeat it twice",
+         "expect": {"kind": "edl", "applied": true, "duration_s": 17.0, "text_contains": ["Keep only", "heard 2× in total", "beats 16–32", "inclusive"]}},
+        {"say": "undo", "expect": {"kind": "undo", "applied": true, "bars": 16}},
+        {"say": "redo", "expect": {"kind": "redo", "applied": true, "duration_s": 17.0}}
+      ]
+    },
+    {
+      "id": "S2_out_of_range",
+      "description": "'Delete bars 200-210' on a short clip (the tracker reports a 33rd beat on the final sample of our 8-bar clip, so 9 bars; any edit drops that audio-less beat) must be a clean structured error, and the session keeps working.",
+      "clip": "demo:short8",
+      "messages": [
+        {"say": "Delete bars 200–210",
+         "expect": {"kind": "error", "applied": false, "error_code": "RANGE_OUT_OF_BOUNDS", "bars": 9,
+                    "text_contains": ["Bars 200–210 requested but the track has 9 bars.", "1–9", "last bar"]}},
+        {"say": "delete bar 3", "expect": {"kind": "edl", "applied": true, "bars": 7}}
+      ]
+    },
+    {
+      "id": "S3_boring_part_confident",
+      "description": "'Chop out the boring part' on a clip with a clear breakdown: pick a documented heuristic and NAME the bars.",
+      "clip": "demo:structured16",
+      "messages": [
+        {"say": "chop out the boring part",
+         "expect": {"kind": "edl", "applied": true, "bars": 12, "text_contains": ["bars 9–12", "heuristic", "dB quieter"]}},
+        {"say": "undo", "expect": {"kind": "undo", "bars": 16}}
+      ]
+    },
+    {
+      "id": "S4_boring_part_ambiguous",
+      "description": "'Chop out the boring part' on a uniform clip where nothing stands out: ASK, don't guess; nothing is edited.",
+      "clip": "demo:uniform16",
+      "messages": [
+        {"say": "chop out the boring part",
+         "expect": {"kind": "clarify", "applied": false, "bars": 16, "text_contains": ["Which should I cut?"]}},
+        {"say": "remove bars 5-8", "expect": {"kind": "edl", "applied": true, "bars": 12}}
+      ]
+    },
+    {
+      "id": "S5_mixed_edits_and_history",
+      "description": "Fade, gain, move, insert, repeat, then walk back through undo/redo; each command is interpreted against the NEW grid.",
+      "clip": "demo:structured16",
+      "messages": [
+        {"say": "fade out the last 8 beats", "expect": {"kind": "edl", "applied": true, "bars": 16, "text_contains": ["beats 56–63", "bars 15–16"]}},
+        {"say": "raise bars 3-4 by 3 dB", "expect": {"applied": true, "bars": 16}},
+        {"say": "move bars 1-2 to before bar 5", "expect": {"applied": true, "bars": 16}},
+        {"say": "insert bar 1 at the end", "expect": {"applied": true, "bars": 17}},
+        {"say": "repeat bar 2 two more times", "expect": {"applied": true, "bars": 19, "text_contains": ["3× in total", "2 extra copies"]}},
+        {"say": "delete bar 19", "expect": {"applied": true, "bars": 18}},
+        {"say": "delete bar 19", "expect": {"kind": "error", "applied": false, "error_code": "RANGE_OUT_OF_BOUNDS", "bars": 18}},
+        {"say": "undo", "expect": {"kind": "undo", "bars": 19}},
+        {"say": "undo", "expect": {"kind": "undo", "bars": 17}},
+        {"say": "redo", "expect": {"kind": "redo", "bars": 19}},
+        {"say": "make it sound funkier", "expect": {"kind": "message", "applied": false}}
+      ]
+    }
+  ]
+}

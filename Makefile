@@ -21,7 +21,7 @@ evals:
 	python -m evals.harness
 
 part1:
-	@echo "TODO: python -m core.part1 --audio audio/"
+	python -m core.part1 --audio audio/ --out out
 
 clean:
 	rm -rf grid_cache pycrossfade_annotations evals/results/*.wav
